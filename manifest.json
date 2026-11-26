@@ -1,0 +1,8 @@
+{
+  "title": "TB Oppsett",
+  "description": "Total Betong: les og opprett standard egenskapssett (Totalbetong: Støpe dato, PK-Kode, Avregning, Planlagt start/slutt)",
+  "url": "https://totalbetong1234.github.io/TB-Oppsett/index.html",
+  "icon": "https://totalbetong1234.github.io/TB-Oppsett/icon.svg",
+  "infoUrl": "https://totalbetong1234.github.io/TB-Oppsett/README.md",
+  "extensionType": ["project"]
+}

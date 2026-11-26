@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TB Oppsett</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://components.connect.trimble.com/trimble-connect-workspace-api/index.js"></script>
+</head>
+<body>
+  <header>
+    <img src="icon.svg" alt="">
+    <div>
+      <h1>TB Oppsett <span class="sub">v0.2.0</span></h1>
+      <div class="sub" id="sub">Kobler til Trimble Connect …</div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- Trinn 1 -->
+    <section class="card span12">
+      <h2>Trinn 1 – Les et eksisterende bibliotek (bare lesing)</h2>
+      <div class="desc">Leser hvordan et bibliotek laget i Trimble er satt opp: kobling til prosjektet, tilgang og felttyper. Ingenting endres.</div>
+      <div class="row">
+        <button id="scanBtn" class="primary" disabled>Finn bibliotekene i prosjektet</button>
+        <span class="sub" id="scanInfo"></span>
+      </div>
+      <div id="libList" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:8px">
+        <input type="text" id="libInput" placeholder="…eller lim inn bibliotek-ID / lenke fra «Property Set Libraries»">
+        <button id="readBtn" disabled>Les bibliotek</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="copyBtn" disabled>Kopier resultat</button>
+        <button id="dlBtn" disabled>Last ned som fil</button>
+        <span class="sub">Send resultatet til Krister / Claude.</span>
+      </div>
+      <pre class="json" id="out">–</pre>
+    </section>
+
+    <!-- Testfase -->
+    <section class="card span12">
+      <h2>Testfase – opprett «temp-TB Planlegging»</h2>
+      <div class="desc">Nytt sett med to datofelt: <b>Planlagt start</b> og <b>Planlagt slutt</b> (lappeplan/LEAN per etasje). Oppsettet kopieres fra et bibliotek som allerede virker i prosjektet, med samme datoformat som Støpe dato. Du får se hva som sendes, og må bekrefte før noe opprettes.</div>
+      <div class="row">
+        <button id="createBtn" class="primary" disabled>Opprett temp-TB Planlegging i dette prosjektet</button>
+      </div>
+      <div class="sub" id="createInfo" style="margin-top:8px"></div>
+      <div class="confirm" id="createConfirm" hidden></div>
+    </section>
+
+    <!-- Senere -->
+    <section class="card span12">
+      <h2>Senere – standardsett «Totalbetong» (forhåndsvisning)</h2>
+      <div class="desc">Rulles ut til alle prosjekter når testen i Jåtunparken er godkjent.</div>
+      <table id="preview"></table>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
