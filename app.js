@@ -40,12 +40,12 @@ async function getToken() {
   return new Promise((res, rej) => { waiters.push(res); setTimeout(() => rej(new Error("Fikk ikke tilgang innen 90 s")), 90000); });
 }
 // Kall som aldri kaster: returnerer { path, status, body }. Standard er GET.
-async function probe(h, path, method = "GET", body = undefined) {
+async function probe(h, path, method = "GET", payload = undefined) {
   try {
     const r = await fetch(h + path, {
       method,
-      headers: { Authorization: "Bearer " + (await getToken()), Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { Authorization: "Bearer " + (await getToken()), Accept: "application/json", ...(payload ? { "Content-Type": "application/json" } : {}) },
+      body: payload ? JSON.stringify(payload) : undefined,
     });
     let body = null;
     const txt = await r.text();
