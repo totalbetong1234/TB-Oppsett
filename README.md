@@ -31,3 +31,4 @@ Gå til **Innstillinger** → **Apps & Capabilities** → **+ Add Custom**, og l
 ## Versjoner
 - v0.1.0 – leser eksisterende bibliotek og viser en forhåndsvisning av standardsettet.
 - v0.2.0 – oppretter «temp-TB Planlegging» (testfase), med bekreftelse.
+- v0.3.0 – opprettingen er slått av, så det lages ingen nye sett i Jåtunparken. Forslaget til standard er nå to sett: **TB-Status** (Støpe dato, Planlagt utførelse) og **TB-Produksjon** (Produksjonskode PK 01–PK 10). Det vises bare som forhåndsvisning.

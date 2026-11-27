@@ -13,18 +13,16 @@ const PSET_HOSTS = [
   "https://pset-api.ap-southeast-1.connect.trimble.com/v1",
   "https://pset-api.ap-southeast-2.connect.trimble.com/v1",
 ];
-// Standardsettet som skal opprettes i trinn 2 (avklart med Krister 2026-11-26)
-const STANDARD = {
-  library: "Totalbetong",
-  definition: "Totalbetong",
-  props: [
-    { label: "Støpe dato", type: "dato" },
-    { label: "PK-Kode", type: "tekst" },
-    { label: "Avregning", type: "dato (avregningsdato, måned leses av datoen)" },
-    { label: "Planlagt start", type: "dato" },
-    { label: "Planlagt slutt", type: "dato" },
-  ],
-};
+// Forslag til standard (Krister 2026-11-27): to sett, bare forhåndsvisning – ingenting opprettes
+const STANDARD = [
+  { set: "TB-Status", props: [
+    { label: "Støpe dato", type: "dato (kalender)" },
+    { label: "Planlagt utførelse", type: "fra–til dato eller uke nr (utforming ikke avklart)" },
+  ] },
+  { set: "TB-Produksjon", props: [
+    { label: "Produksjonskode", type: "nedtrekksliste PK 01 – PK 10" },
+  ] },
+];
 
 const el = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -279,7 +277,9 @@ function existingTemp() {
   const list = cacheGet(EXTRA_DEFS_KEY) || [];
   return list.find((d) => d.name === TEMP.definition && (!project || !d.projectId || d.projectId === project.id));
 }
+const CREATE_ENABLED = false; // Krister 2026-11-27: ingen nye sett i Jåtunparken
 async function prepareCreate() {
+  if (!CREATE_ENABLED) return;
   const info = el("createInfo"), box = el("createConfirm");
   box.hidden = true;
   const ex = existingTemp();
@@ -303,6 +303,7 @@ async function prepareCreate() {
   } finally { el("createBtn").disabled = false; }
 }
 async function doCreate() {
+  if (!CREATE_ENABLED) return;
   const info = el("createInfo");
   const h = plan.host, steps = [];
   el("createBtn").disabled = true;
@@ -343,8 +344,8 @@ async function doCreate() {
 }
 
 function renderPreview() {
-  el("preview").innerHTML = `<tr><th>Bibliotek</th><th>Definisjon</th><th>Felt</th><th>Type</th></tr>` +
-    STANDARD.props.map((p, i) => `<tr><td>${i ? "" : esc(STANDARD.library)}</td><td>${i ? "" : esc(STANDARD.definition)}</td><td>${esc(p.label)}</td><td>${esc(p.type)}</td></tr>`).join("");
+  el("preview").innerHTML = `<tr><th>Egenskapssett</th><th>Felt</th><th>Type</th></tr>` +
+    STANDARD.map((s) => s.props.map((p, i) => `<tr><td>${i ? "" : `<b>${esc(s.set)}</b>`}</td><td>${esc(p.label)}</td><td>${esc(p.type)}</td></tr>`).join("")).join("");
 }
 
 async function init() {
@@ -381,7 +382,7 @@ async function init() {
     try { await api.ui.setActiveMenuItem(MENU_CMD); } catch (_) { /* valgfritt */ }
     try { project = await api.project.getCurrentProject(); } catch (_) { try { project = await api.project.getProject(); } catch (_) { /* uten */ } }
     el("sub").textContent = project && project.name ? `Prosjekt: ${project.name}` : "Tilkoblet";
-    el("scanBtn").disabled = el("readBtn").disabled = el("createBtn").disabled = el("readAllBtn").disabled = false;
+    el("scanBtn").disabled = el("readBtn").disabled = el("readAllBtn").disabled = false; // opprett-knappen forblir av
     const ex = existingTemp();
     if (ex) el("createInfo").innerHTML = `«${esc(TEMP.library)}» er opprettet i dette prosjektet. Bibliotek-ID: <code>${esc(ex.libId)}</code>`;
   } catch (e) {
