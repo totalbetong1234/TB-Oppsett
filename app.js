@@ -169,11 +169,26 @@ function labelOf(def, k) {
   return m ? m[1] : label;
 }
 // Finn et bibliotek i prosjektet med et datofelt (helst «Støpe dato») å kopiere oppsettet fra
+// Panelene som hører til ett bestemt prosjekt. TB Planlegging (tcp1) virker i alle prosjekter.
+const SRC_PROJECT = { tcb1: /j(å|a)tun/i, tct1: /trivium/i, tcd1: /datasenter/i };
+function sameProject(c) {
+  const pname = (project && project.name) || "";
+  if (c.src === "innlimt") return true;
+  if (SRC_PROJECT[c.src]) return SRC_PROJECT[c.src].test(pname);
+  if (c.src === "tcp1") { // bare hvis TB Planlegging sist ble brukt i dette prosjektet
+    try { return !!(project && project.id && localStorage.getItem("tcp1:snapshot:" + project.id)); } catch (_) { return false; }
+  }
+  return false;
+}
 async function findReference() {
-  const cands = knownLibIds();
+  // Bare biblioteker fra DETTE prosjektet – aldri kopier oppsett fra et annet prosjekt
+  const all = knownLibIds();
+  const cands = all.filter(sameProject);
+  const skipped = all.length - cands.length;
   const typed = parseLibInput(el("libInput").value);
   if (typed) cands.unshift({ libId: typed, defIds: new Set(), host: null, src: "innlimt" });
-  const tried = [];
+  const tried = skipped ? [`${skipped} bibliotek fra andre prosjekter hoppet over`] : [];
+  let fallback = null;
   for (const c of cands) {
     const hosts = [c.host, host, ...PSET_HOSTS].filter((h, i, a) => h && a.indexOf(h) === i);
     const L = encodeURIComponent(c.libId);
@@ -196,9 +211,12 @@ async function findReference() {
         if (!best || score > best.score) best = { score, def: p.body, key: k, label: lab, schema: s };
       }
     }
-    if (best) return { host: h, lib, libId: c.libId, src: SRC_NAME[c.src] || c.src, ...best };
-    tried.push(`${c.libId}: ingen datofelt`);
+    const found = best && { host: h, lib, libId: c.libId, src: SRC_NAME[c.src] || c.src, ...best };
+    if (found && found.score === 2) return found;      // «Støpe dato» – beste referanse
+    if (found && !fallback) fallback = found;           // annet datofelt – brukes hvis ingen har Støpe dato
+    if (!found) tried.push(`${c.libId}: ingen datofelt`);
   }
+  if (fallback) return fallback;
   throw new Error("Fant ikke et bibliotek med datofelt å kopiere fra. Åpne TB Betong Jåtunparken eller TB Planlegging i 3D-visningen først (samme nettleser), eller lim inn bibliotek-ID over." + (tried.length ? " Prøvd: " + tried.join("; ") : ""));
 }
 function buildPlan(ref) {
