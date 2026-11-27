@@ -11,7 +11,7 @@
   <header>
     <img src="icon.svg" alt="">
     <div>
-      <h1>TB Oppsett <span class="sub">v0.2.0</span></h1>
+      <h1>TB Oppsett <span class="sub">v0.2.2</span></h1>
       <div class="sub" id="sub">Kobler til Trimble Connect …</div>
     </div>
   </header>
@@ -22,7 +22,8 @@
       <h2>Trinn 1 – Les et eksisterende bibliotek (bare lesing)</h2>
       <div class="desc">Leser hvordan et bibliotek laget i Trimble er satt opp: kobling til prosjektet, tilgang og felttyper. Ingenting endres.</div>
       <div class="row">
-        <button id="scanBtn" class="primary" disabled>Finn bibliotekene i prosjektet</button>
+        <button id="readAllBtn" class="primary" disabled>Les alle bibliotek i dette prosjektet</button>
+        <button id="scanBtn" disabled>Vis bibliotekene i dette prosjektet</button>
         <span class="sub" id="scanInfo"></span>
       </div>
       <div id="libList" style="margin-top:8px"></div>

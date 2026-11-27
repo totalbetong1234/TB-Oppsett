@@ -93,7 +93,7 @@ async function scan() {
       if (p.status === 200 && !host) host = h;
     }
     // 2) Biblioteker panelene kjenner fra før
-    const known = knownLibIds();
+    const known = knownLibIds().filter(sameProject); // bare dette prosjektet
     if (!host) host = (known.find((k) => k.host) || {}).host || PSET_HOSTS[0];
     const libs = [];
     for (const p of probes) if (p.status === 200 && p.body && Array.isArray(p.body.items)) for (const l of p.body.items) libs.push({ libId: l.id, name: l.name, src: "liste fra " + p.host });
@@ -123,6 +123,30 @@ async function readLib(libId, defIds = []) {
   el("readBtn").disabled = true;
   el("out").textContent = "Leser " + libId + " …";
   try {
+    show(await readLibData(libId, defIds));
+  } catch (e) {
+    el("out").textContent = "Feil: " + (e.message || e);
+  } finally { el("readBtn").disabled = false; }
+}
+// Les alle bibliotek som hører til dette prosjektet, samlet i ett resultat
+async function readAll() {
+  const libs = knownLibIds().filter(sameProject);
+  if (!libs.length) { el("scanInfo").textContent = "Fant ingen bibliotek for dette prosjektet. Åpne TB Betong / TB Planlegging i 3D først."; return; }
+  el("readAllBtn").disabled = true;
+  const res = [];
+  try {
+    for (let i = 0; i < libs.length; i++) {
+      el("out").textContent = `Leser bibliotek ${i + 1} av ${libs.length} …`;
+      res.push(await readLibData(libs[i].libId, [...(libs[i].defIds || [])], SRC_NAME[libs[i].src] || libs[i].src));
+    }
+    show({ steg: "Les alle i prosjektet", prosjekt: projectSummary(), bibliotek: res });
+    el("scanInfo").textContent = `Leste ${libs.length} bibliotek. Trykk «Last ned som fil».`;
+  } catch (e) {
+    el("out").textContent = "Feil: " + (e.message || e);
+  } finally { el("readAllBtn").disabled = false; }
+}
+async function readLibData(libId, defIds = [], src = "") {
+  {
     await getToken();
     const hosts = host ? [host, ...PSET_HOSTS.filter((h) => h !== host)] : PSET_HOSTS;
     const L = encodeURIComponent(libId);
@@ -138,13 +162,11 @@ async function readLib(libId, defIds = []) {
     for (const d of ids) probes.push(await probe(h, `/libs/${L}/defs/${encodeURIComponent(d)}`));
     // Tilgang/kobling til prosjektet – prøver vanlige stier (bare lesing)
     for (const p of [`/libs/${L}/policy`, `/libs/${L}/policies`, `/policies?libId=${L}`]) probes.push(await probe(h, p));
-    show({
-      steg: "Bibliotek", bibliotek: libId, region: h.replace("https://", "").split("/")[0], prosjekt: projectSummary(),
+    return {
+      steg: "Bibliotek", bibliotek: libId, ...(src ? { funnetVia: src } : {}), region: h.replace("https://", "").split("/")[0], prosjekt: projectSummary(),
       oppslag: probes.map((p) => ({ ...p, body: trimBody(p.body) })),
-    });
-  } catch (e) {
-    el("out").textContent = "Feil: " + (e.message || e);
-  } finally { el("readBtn").disabled = false; }
+    };
+  }
 }
 
 function projectSummary() {
@@ -164,6 +186,8 @@ function cacheGet(k) { try { const s = localStorage.getItem(k); return s ? JSON.
 function cacheSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } }
 function labelOf(def, k) {
   const s = (def.schema && def.schema.props && def.schema.props[k]) || {};
+  // Trimble lagrer visningsnavnet per språk: i18n["en-US"].props[nøkkel]
+  for (const [loc, v] of Object.entries(def.i18n || {})) if (!loc.startsWith("__") && v && v.props && v.props[k]) return v.props[k];
   let label = s.title || s.description || k;
   const m = new RegExp(`"[^"]*${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^"]*"\\s*:\\s*"([^"]+)"`).exec(JSON.stringify(def.i18n || {}));
   return m ? m[1] : label;
@@ -219,21 +243,37 @@ async function findReference() {
   if (fallback) return fallback;
   throw new Error("Fant ikke et bibliotek med datofelt å kopiere fra. Åpne TB Betong Jåtunparken eller TB Planlegging i 3D-visningen først (samme nettleser), eller lim inn bibliotek-ID over." + (tried.length ? " Prøvd: " + tried.join("; ") : ""));
 }
+// Feltnøkkel som Trimble selv lager: «prop_» + 32 tegn a–z/0–9
+function newPropKey() {
+  const a = "abcdefghijklmnopqrstuvwxyz0123456789";
+  return "prop_" + Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => a[x % 36]).join("");
+}
 function buildPlan(ref) {
-  // Bibliotek: samme kobling/tilgang som referansen (alt unntatt navn, id og tidsstempler)
-  const copied = Object.fromEntries(Object.entries(ref.lib || {}).filter(([k]) => !META.test(k)));
-  const libBody = { name: TEMP.library, ...copied };
-  // Felt: samme nøkkel-stil og samme datoskjema som referansefeltet
-  const labelKeys = Object.keys(ref.def.schema.props || {}).some((k) => /[\sæøåÆØÅ]/.test(k));
+  // Bibliotek: kobles til prosjektet med samme tilgangsregel (policy) som referansen. Ingen andre felt kopieres.
+  const policy = ref.lib && ref.lib.policy;
+  if (!policy || typeof policy !== "object") throw new Error("Referansebiblioteket har ingen tilgangsregel (policy). Avbryter, så det ikke lages et bibliotek uten kobling til prosjektet.");
+  if (project && project.id && !JSON.stringify(policy).includes("project:" + project.id)) throw new Error("Tilgangsregelen i referansebiblioteket gjelder ikke dette prosjektet. Avbryter.");
+  const libBody = { name: TEMP.library, description: TEMP.library, policy };
+  // Felt: samme nøkkelstil og samme datoskjema som Støpe Dato. Visningsnavn i i18n som Trimble gjør.
+  const refKeys = Object.keys(ref.def.schema.props || {});
+  const style = refKeys.length && refKeys.every((k) => /^prop_[a-z0-9]+$/.test(k)) ? "prop" : refKeys.some((k) => /[\sæøåÆØÅ]/.test(k)) ? "label" : "camel";
   const base = { ...ref.schema }; delete base.title; delete base.description;
-  const props = {};
-  for (const lab of TEMP.props) {
-    const k = labelKeys ? lab : lab.toLowerCase().replace(/\s+(\w)/g, (_, c) => c.toUpperCase());
-    props[k] = labelKeys ? { ...base } : { ...base, title: lab };
+  const props = {}, labels = {}, order = {};
+  TEMP.props.forEach((lab, i) => {
+    const k = style === "prop" ? newPropKey() : style === "label" ? lab : lab.toLowerCase().replace(/\s+(\w)/g, (_, c) => c.toUpperCase());
+    props[k] = style === "camel" ? { ...base, title: lab } : { ...base };
+    labels[k] = lab; order[k] = String(i);
+  });
+  const defBody = { name: TEMP.definition, description: TEMP.definition, ...(ref.def.types ? { types: ref.def.types } : {}), schema: { props } };
+  const ri = ref.def.i18n || {};
+  const locales = Object.keys(ri).filter((l) => !l.startsWith("__"));
+  if (locales.length) {
+    defBody.i18n = {};
+    if (ri["__definition-sort-order__"]) defBody.i18n["__definition-sort-order__"] = { name: "__definition-sort-order__", props: { "__definition-sort-order__": "0" } };
+    for (const l of locales) defBody.i18n[l] = { name: TEMP.definition, description: TEMP.definition, props: { ...labels } };
+    if (ri["__prop-order__"]) defBody.i18n["__prop-order__"] = { name: "__prop-order__", props: order };
   }
-  const schemaRest = Object.fromEntries(Object.entries(ref.def.schema).filter(([k]) => k !== "props"));
-  const defBody = { name: TEMP.definition, ...(ref.def.types ? { types: ref.def.types } : {}), schema: { ...schemaRest, props } };
-  return { host: ref.host, ref: { bibliotek: ref.libId, funnetVia: ref.src, definisjon: ref.def.name || ref.def.id, datofelt: ref.label, skjema: ref.schema }, libBody, defBody };
+  return { host: ref.host, ref: { bibliotek: ref.libId, funnetVia: ref.src, definisjon: ref.def.name || ref.def.id, datofelt: ref.label, skjema: ref.schema, nøkkelstil: style }, libBody, defBody };
 }
 function existingTemp() {
   const list = cacheGet(EXTRA_DEFS_KEY) || [];
@@ -267,14 +307,10 @@ async function doCreate() {
   const h = plan.host, steps = [];
   el("createBtn").disabled = true;
   try {
-    // 1) Bibliotek. Avvises feltene fra referansen, prøves bare navnet.
+    // 1) Bibliotek med tilgangsregel for prosjektet. Avvises det, stopper vi (ingen nytt forsøk uten kobling).
     info.textContent = "Oppretter bibliotek …";
-    let lib = await probe(h, "/libs", "POST", plan.libBody);
+    const lib = await probe(h, "/libs", "POST", plan.libBody);
     steps.push({ ...lib, sendt: plan.libBody });
-    if (!lib.ok && Object.keys(plan.libBody).length > 1) {
-      lib = await probe(h, "/libs", "POST", { name: TEMP.library });
-      steps.push({ ...lib, sendt: { name: TEMP.library }, merk: "2. forsøk med bare navn" });
-    }
     const libId = lib.ok && lib.body && lib.body.id;
     if (!libId) throw new Error(`Biblioteket ble ikke opprettet (HTTP ${lib.status}).`);
     // 2) Definisjon med de to datofeltene
@@ -286,6 +322,9 @@ async function doCreate() {
     steps.push(await probe(h, `/libs/${encodeURIComponent(libId)}`));
     if (defId) steps.push(await probe(h, `/libs/${encodeURIComponent(libId)}/defs/${encodeURIComponent(defId)}`));
     for (const p of [`/libs/${encodeURIComponent(libId)}/policy`, `/libs/${encodeURIComponent(plan.ref.bibliotek)}/policy`]) steps.push(await probe(h, p));
+    const pol = steps.find((s) => s.path === `/libs/${encodeURIComponent(libId)}/policy`);
+    const linked = pol && pol.status === 200 && project && JSON.stringify(pol.body || {}).includes("project:" + project.id);
+    steps.push({ kontroll: linked ? "Tilgangsregel peker på dette prosjektet ✔" : "Fant ikke tilgangsregel for dette prosjektet på det nye biblioteket – send resultatet til Claude" });
     if (defId) {
       const list = (cacheGet(EXTRA_DEFS_KEY) || []).filter((d) => !(d.name === TEMP.definition && project && d.projectId === project.id));
       list.push({ projectId: (project && project.id) || "", projectName: (project && project.name) || "", host: h, libId, defId, name: TEMP.definition, createdAt: Date.now() });
@@ -325,6 +364,7 @@ async function init() {
   el("scanBtn").addEventListener("click", scan);
   el("readBtn").addEventListener("click", () => readLib(parseLibInput(el("libInput").value)));
   el("createBtn").addEventListener("click", prepareCreate);
+  el("readAllBtn").addEventListener("click", readAll);
 
   if (typeof TrimbleConnectWorkspace === "undefined" || window.parent === window) {
     el("sub").textContent = "Åpne siden fra prosjektmenyen i Trimble Connect.";
@@ -341,7 +381,7 @@ async function init() {
     try { await api.ui.setActiveMenuItem(MENU_CMD); } catch (_) { /* valgfritt */ }
     try { project = await api.project.getCurrentProject(); } catch (_) { try { project = await api.project.getProject(); } catch (_) { /* uten */ } }
     el("sub").textContent = project && project.name ? `Prosjekt: ${project.name}` : "Tilkoblet";
-    el("scanBtn").disabled = el("readBtn").disabled = el("createBtn").disabled = false;
+    el("scanBtn").disabled = el("readBtn").disabled = el("createBtn").disabled = el("readAllBtn").disabled = false;
     const ex = existingTemp();
     if (ex) el("createInfo").innerHTML = `«${esc(TEMP.library)}» er opprettet i dette prosjektet. Bibliotek-ID: <code>${esc(ex.libId)}</code>`;
   } catch (e) {
