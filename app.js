@@ -379,7 +379,7 @@ async function init() {
       }
     }, 30000);
     await api.ui.setMenu({ title: "TB Oppsett", icon: new URL("icon.svg", location.href).href, command: MENU_CMD });
-    try { await api.ui.setActiveMenuItem(MENU_CMD); } catch (_) { /* valgfritt */ }
+    // Ikke setActiveMenuItem ved oppstart: da hopper Trimble hit når prosjektet åpnes (i stedet for Explorer)
     try { project = await api.project.getCurrentProject(); } catch (_) { try { project = await api.project.getProject(); } catch (_) { /* uten */ } }
     el("sub").textContent = project && project.name ? `Prosjekt: ${project.name}` : "Tilkoblet";
     el("scanBtn").disabled = el("readBtn").disabled = el("readAllBtn").disabled = false; // opprett-knappen forblir av
